@@ -1,5 +1,5 @@
 #!/bin/sh
-# setup.sh: build dwm and st, install them and their scripts under ~/.local, and ~/.xinitrc
+# setup.sh: build dwm, st and dmenu, install them and their scripts under ~/.local, and ~/.xinitrc
 # PREFIX=/somewhere to put them elsewhere
 set -e
 cd "$(dirname "$0")"
@@ -9,12 +9,14 @@ export PREFIX
 b() { make "PREFIX=$PREFIX" "$@"; }
 
 if [ "$(uname)" = SunOS ]; then
-	PKG_CONFIG_PATH=/usr/lib/amd64/pkgconfig
-	export PKG_CONFIG_PATH
-	b() { make "PREFIX=$PREFIX" "CC=gcc -m64" UTIL= "$@"; }
+	# no pkg-config there
+	b() {
+		gmake "PREFIX=$PREFIX" "CC=gcc -m64" INCS=-I/usr/include/freetype2 \
+			"LIBS=-lX11 -lX11-xcb -lxcb -lxcb-res -lXinerama -lXft -lfontconfig -lfreetype -lm" "$@"
+	}
 fi
 
-for d in dwm st; do
+for d in dwm st dmenu; do
 	(cd $d && b clean && b install)
 done
 

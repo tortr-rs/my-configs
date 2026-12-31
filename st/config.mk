@@ -10,10 +10,9 @@ MANPREFIX = $(PREFIX)/share/man
 PKG_CONFIG = pkg-config
 XLIBS = x11 xft fontconfig freetype2
 
-# includes and libs, setup.sh empties UTIL on illumos
-UTIL = -lutil
+# includes and libs
 INCS = `$(PKG_CONFIG) --cflags $(XLIBS)`
-LIBS = -lm -lrt $(UTIL) `$(PKG_CONFIG) --libs $(XLIBS)`
+LIBS = -lm -lrt -lutil `$(PKG_CONFIG) --libs $(XLIBS)`
 
 # flags
 STCPPFLAGS = -DVERSION=\"$(VERSION)\" -D_XOPEN_SOURCE=600 -D__EXTENSIONS__
