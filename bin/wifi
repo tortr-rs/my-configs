@@ -1,0 +1,67 @@
+#!/bin/sh
+# wifi: pick a network from a menu and connect; it asks for the password once and remembers it
+#	wifi		menu of the networks around
+#	wifi status	what you're connected to
+#	wifi off | on
+
+c="wpa_cli -i wlan0"
+menu() { dmenu -i -l 15 -fn 'Terminus (TTF):pixelsize=16' -nb '#ffffea' -nf '#000000' -sb '#a6b2a2' -sf '#000000' "$@"; }
+
+if [ "$(uname)" = SunOS ]; then
+	# nwam gets the address once the link is up
+	l=$(dladm show-wifi -p -o link | head -n 1)
+	[ -n "$l" ] || { echo "wifi: no wireless link" >&2; exit 1; }
+	case $1 in
+	off)	exec pfexec dladm disconnect-wifi "$l" ;;
+	status)	exec dladm show-wifi "$l" ;;
+	esac
+	nets=$(pfexec dladm scan-wifi -p -o essid,sec "$l")
+	ssid=$(printf '%s\n' "$nets" | sed 's/:[^:]*$//; s/\\\(.\)/\1/g' | awk '$0 != "" && !seen[$0]++' | menu -p wifi:) || exit
+	[ -n "$ssid" ] || exit
+	sec=$(printf '%s\n' "$nets" | sed 's/\\\(.\)/\1/g' | awk -v s="$ssid:" 'index($0, s) == 1 { print substr($0, length(s) + 1); exit }')
+	pfexec dladm disconnect-wifi "$l" 2>/dev/null
+	[ "$sec" = none ] && exec pfexec dladm connect-wifi -e "$ssid" "$l"
+	key=wifi-$(printf %s "$ssid" | cksum | cut -d' ' -f1)
+	if ! pfexec dladm show-secobj -p -o object "$key" >/dev/null 2>&1; then
+		pass=$(printf '' | menu -p "password for $ssid:" -nf '#ffffea')
+		[ -n "$pass" ] || exit 1
+		f=$(umask 077; mktemp) || exit 1
+		printf '%s\n' "$pass" > "$f"
+		pfexec dladm create-secobj -c "$sec" -f "$f" "$key"
+		rm -f "$f"
+	fi
+	# a wrong password must be asked for again
+	pfexec dladm connect-wifi -e "$ssid" -k "$key" "$l" || { pfexec dladm delete-secobj "$key"; exit 1; }
+	exit
+fi
+
+case $1 in
+off)	doas ifconfig wlan0 down; exit ;;
+on)	doas ifconfig wlan0 up; exit ;;
+status)	$c status | sed -nE "s/^(ssid|ip_address|wpa_state)=//p"; exit ;;
+esac
+
+doas ifconfig wlan0 up
+$c scan >/dev/null
+sleep 3
+ssid=$($c scan_results | awk -F'\t' 'NR > 1 && $5 != "" { print $5 }' | awk '!seen[$0]++' | menu -p wifi:) || exit
+[ -n "$ssid" ] || exit
+
+id=$($c list_networks | awk -F'\t' -v s="$ssid" 'NR > 1 && $2 == s { print $1; exit }')
+if [ -z "$id" ]; then
+	flags=$($c scan_results | awk -F'\t' -v s="$ssid" '$5 == s { print $4; exit }')
+	id=$($c add_network | tail -n 1)
+	$c set_network "$id" ssid "\"$ssid\"" >/dev/null
+	case $flags in
+	*WPA*|*RSN*)
+		pass=$(printf '' | menu -p "password for $ssid:" -nf '#ffffea')
+		[ -n "$pass" ] || { $c remove_network "$id" >/dev/null; exit 1; }
+		$c set_network "$id" psk "\"$pass\"" >/dev/null ;;
+	*)
+		$c set_network "$id" key_mgmt NONE >/dev/null ;;
+	esac
+	$c enable_network "$id" >/dev/null
+	$c save_config >/dev/null
+fi
+$c select_network "$id" >/dev/null
+$c enable_network all >/dev/null

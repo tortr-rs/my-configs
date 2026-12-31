@@ -1,0 +1,17 @@
+#!/bin/sh
+d=$HOME/Pictures/screenshots
+mkdir -p "$d"
+f=$d/$(date +%Y%m%d-%H%M%S).png
+if command -v maim >/dev/null; then
+	case $1 in
+	area)	maim -s "$f" || exit ;;
+	*)	maim "$f" || exit ;;
+	esac
+else
+	# imagemagick
+	case $1 in
+	area)	import "$f" || exit ;;
+	*)	import -window root "$f" || exit ;;
+	esac
+fi
+xclip -selection clipboard -t image/png < "$f"

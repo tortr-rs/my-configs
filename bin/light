@@ -1,0 +1,11 @@
+#!/bin/sh
+# light: up | down
+case $(uname) in
+SunOS)	up='xbacklight -inc 5' down='xbacklight -dec 5' ;;
+*)	up='backlight incr 5' down='backlight decr 5' ;;
+esac
+case $1 in
+up)	exec $up ;;
+down)	exec $down ;;
+esac
+exit 2

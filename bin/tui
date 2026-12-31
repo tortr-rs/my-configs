@@ -1,0 +1,25 @@
+#!/bin/sh
+# tui: pick a terminal app from dmenu and open it in st
+
+apps='spotify	JACK_NO_START_SERVER=1 spotatui 2>>$HOME/.cache/spotatui.log
+files	nnn
+top	btop
+mixer	mixertui
+telegram	ls -d $HOME/.config/nchat/profiles/*/ >/dev/null 2>&1 || nchat -s; nchat
+fluxer	fluxter
+irc	catgirl libera
+mail	aerc
+news	newsboat
+calendar	calcurse
+web	w3m https://lite.duckduckgo.com/lite
+youtube	printf "youtube: "; read q && ytfzf "$q"
+anime	ani-cli
+torrent	rtorrent
+tmux	tmux'
+
+pick=$(printf '%s\n' "$apps" | cut -f1 | dmenu -i -p tui: \
+	-fn 'Terminus (TTF):pixelsize=16' \
+	-nb '#ffffea' -nf '#000000' -sb '#a6b2a2' -sf '#000000') || exit
+cmd=$(printf '%s\n' "$apps" | awk -F '\t' -v p="$pick" '$1 == p { print $2 }')
+[ -n "$cmd" ] || exit 1
+exec st -t "$pick" -e sh -c "$cmd"'; s=$?; [ $s -eq 0 ] || { printf "\n[exited with %s, press enter]" $s; read x; }'

@@ -1,0 +1,32 @@
+#!/bin/sh
+# vol: up | down | mute | micmute
+if [ "$(uname)" != SunOS ]; then
+	case $1 in
+	up)	exec mixer vol=+5% ;;
+	down)	exec mixer vol=-5% ;;
+	mute)	exec mixer vol.mute=toggle ;;
+	micmute) exec mixer rec.mute=toggle ;;
+	esac
+	exit 2
+fi
+
+# audioctl has no mute, so remember the level and go to 0
+c=volume
+[ "$1" = micmute ] && c=record-gain
+old=${XDG_CACHE_HOME:-$HOME/.cache}/vol-$c
+v=$(audioctl show-control $c | awk -v c=$c '$1 == c { split($2, a, ":"); print a[1] }')
+[ -n "$v" ] || exit 1
+case $1 in
+up)	v=$((v + 5)); [ $v -gt 100 ] && v=100 ;;
+down)	v=$((v - 5)); [ $v -lt 0 ] && v=0 ;;
+mute|micmute)
+	if [ "$v" -gt 0 ]; then
+		mkdir -p "${old%/*}"
+		echo "$v" > "$old"
+		v=0
+	else
+		v=$(cat "$old" 2>/dev/null || echo 50)
+	fi ;;
+*)	exit 2 ;;
+esac
+exec audioctl set-control $c $v

@@ -1,0 +1,8 @@
+#!/bin/sh
+# screens: external screen at 240 Hz, left of the laptop panel
+q=$(xrandr --query)
+in=$(printf '%s\n' "$q" | awk '/^eDP[-0-9]* connected/ { print $1; exit }')
+ex=$(printf '%s\n' "$q" | awk '/^HDMI[-0-9]* connected/ { print $1; exit }')
+[ -n "$in" ] && [ -n "$ex" ] || exit 0
+xrandr --output "$ex" --mode 1920x1080 --rate 239.99 --left-of "$in" 2>/dev/null ||
+	xrandr --output "$ex" --auto --left-of "$in"

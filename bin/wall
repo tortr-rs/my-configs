@@ -1,0 +1,69 @@
+#!/bin/sh
+# wall: the wallpaper manager. pictures live in ~/Pictures/wallpapers, drop any jpg or png in there.
+#
+#   wall              pick one from a menu (super+w)
+#   wall next | prev  the next or previous one in the folder (super+shift+w is next)
+#   wall random       any one
+#   wall FILE         use this picture (it gets copied into the folder), or just a name: wall teal.jpg
+#   wall fill | fit | center   how it sits on the screen (fill is the default)
+#   wall restore      put the last one back, .xinitrc does this at login
+#   wall list         show what's in the folder, the current one marked with *
+
+dir="$HOME/Pictures/walls-boso"
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/wall"
+mkdir -p "$dir" "$conf"
+cur=$(cat "$conf/current" 2>/dev/null)
+mode=$(cat "$conf/mode" 2>/dev/null); mode=${mode:-fill}
+
+pictures() { find "$dir" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.bmp' -o -iname '*.gif' \) | sort; }
+
+# openindiana has neither xwallpaper nor hsetroot
+magickroot() {
+	g=$(xdpyinfo | awk '/dimensions:/ { print $2; exit }')
+	case $mode in fit) r=$g ;; center) r=100% ;; *) r=$g^ ;; esac
+	convert "$1[0]" -resize "$r" -background '#11131a' -gravity center -extent "$g" "$conf/root.png" &&
+		display -window root "$conf/root.png"
+}
+
+use() {
+	if [ -n "$WAYLAND_DISPLAY" ]; then
+		# wayland: swaybg holds the picture, a new one replaces the old
+		[ -f "$1" ] || exit 1
+		pid="${XDG_RUNTIME_DIR:-/tmp}/swaybg-$WAYLAND_DISPLAY"
+		[ -f "$pid" ] && kill "$(cat "$pid")" 2>/dev/null
+		swaybg -i "$1" -m "$mode" -c '#11131a' >/dev/null 2>&1 &
+		echo $! > "$pid"
+	else
+		case $mode in fit) o=--maximize ;; center) o=--center ;; *) o=--zoom ;; esac; xwallpaper $o "$1" 2>/dev/null || hsetroot -fill "$1" >/dev/null 2>&1 || magickroot "$1" || exit 1
+	fi
+	printf '%s\n' "$1" > "$conf/current"
+}
+
+# the one after (or before, with tac) the current one, round the corner at the end
+step() {
+	list=$(pictures | $1)
+	[ -n "$list" ] || { echo "wall: no pictures in $dir yet" >&2; exit 1; }
+	pick=$(printf '%s\n' "$list" | awk -v c="$cur" 'NR==1{first=$0} found{print; done=1; exit} $0==c{found=1} END{if(!done)print first}')
+	use "$pick"
+}
+
+case "$1" in
+	"")
+		pick=$(pictures | sed "s|^$dir/||" | dmenu -i -l 15 -p wallpaper: -fn 'Terminus (TTF):pixelsize=16' -nb '#ffffea' -nf '#000000' -sb '#a6b2a2' -sf '#000000')
+		[ -n "$pick" ] && use "$dir/$pick" ;;
+	next) step cat ;;
+	prev) step "sort -r" ;;
+	random) pick=$(pictures | awk 'BEGIN { srand() } rand() * NR < 1 { p = $0 } END { print p }'); [ -n "$pick" ] && use "$pick" ;;
+	fill|fit|center) echo "$1" > "$conf/mode"; mode=$1; [ -n "$cur" ] && use "$cur" ;;
+	restore) [ -f "$cur" ] && use "$cur" || step cat ;;
+	list) pictures | while read -r p; do [ "$p" = "$cur" ] && echo "* ${p##*/}" || echo "  ${p##*/}"; done ;;
+	-h|--help|help) sed -n '2,12p' "$0" | cut -c3- ;;
+	*)
+		# just a name from the folder works too: wall teal.jpg
+		[ ! -f "$1" ] && [ -f "$dir/$1" ] && { use "$dir/$1"; exit; }
+		[ -f "$1" ] || { echo "wall: no such picture: $1" >&2; exit 1; }
+		case "$(realpath "$1")" in
+			"$dir"/*) use "$(realpath "$1")" ;;
+			*) { [ -e "$dir/${1##*/}" ] || cp "$1" "$dir/"; } && use "$dir/${1##*/}" ;;
+		esac ;;
+esac
