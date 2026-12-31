@@ -14,7 +14,7 @@ if [ "$(uname)" = SunOS ]; then
 		developer/gcc-14 developer/build/gnu-make system/header x11/header/x11-protocols \
 		x11/library/libx11 x11/library/libxcb x11/library/libxft x11/library/libxinerama \
 		system/library/fontconfig system/library/freetype-2 \
-		x11/xrdb x11/xsetroot x11/keyboard/setxkbmap x11/xrandr x11/diagnostic/xdpyinfo \
+		x11/session/xinit x11/xrdb x11/xsetroot x11/keyboard/setxkbmap x11/xrandr x11/diagnostic/xdpyinfo \
 		image/imagemagick x11/xclip x11/xbacklight \
 		system/font/terminus system/font/truetype/symbols-nerd \
 		terminal/tmux web/browser/w3m network/rtorrent || r=$?
@@ -41,3 +41,14 @@ if [ -f "$HOME/.xinitrc" ] && ! cmp -s xinitrc "$HOME/.xinitrc"; then
 	mv "$HOME/.xinitrc" "$HOME/.xinitrc.bak"
 fi
 cp xinitrc "$HOME/.xinitrc"
+
+# start dwm at login on the console. no exec, so a broken X still leaves a shell
+if [ "$(uname)" = SunOS ] && ! grep '# start dwm' "$HOME/.profile" >/dev/null 2>&1; then
+	cat >> "$HOME/.profile" <<'EOF'
+
+# start dwm
+case $(tty) in
+/dev/console|/dev/vt/*) [ -z "$DISPLAY" ] && command -v startx >/dev/null && startx ;;
+esac
+EOF
+fi
